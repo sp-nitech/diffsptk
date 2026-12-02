@@ -9,6 +9,11 @@ on:
     branches:
       - "**"
 
+  workflow_call:
+    secrets:
+      CODECOV_TOKEN:
+        required: true
+
 permissions:
   contents: read
 
@@ -63,3 +68,27 @@ jobs:
           name: codecov-umbrella
           token: ${{ secrets.CODECOV_TOKEN }}
           verbose: true
+
+  dist:
+    runs-on: ubuntu-latest
+
+    env:
+      UV_EXCLUDE_NEWER: 14 days
+
+    steps:
+      - name: Clone
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: uv
+        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+
+      - name: Build
+        run: |
+          uv build
+          uvx twine check --strict dist/*
+
+      - name: Upload
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: dist
+          path: dist/*
