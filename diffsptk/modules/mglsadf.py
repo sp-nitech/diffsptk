@@ -143,7 +143,6 @@ class PseudoMGLSADigitalFilter(BaseNonFunctionalModule):
         super().__init__()
 
         self.frame_period = frame_period
-        self.mode = mode
 
         # Format parameters.
         if phase == "mixed":
