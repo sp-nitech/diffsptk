@@ -143,6 +143,7 @@ class PseudoMGLSADigitalFilter(BaseNonFunctionalModule):
         super().__init__()
 
         self.frame_period = frame_period
+        self.mode = mode
 
         # Format parameters.
         if phase == "mixed":
@@ -279,6 +280,7 @@ class MultiStageFIRFilter(nn.Module):
             raise ValueError("taylor_order must be non-negative.")
 
         self.ignore_gain = ignore_gain
+        self.gain_first = False
         self.phase = phase
 
         if alpha == 0 and gamma == 0:
@@ -380,12 +382,16 @@ class MultiStageFIRFilter(nn.Module):
             else:
                 raise RuntimeError
 
+        if not self.ignore_gain and self.gain_first:
+            K = torch.exp(self.linear_intpl(c0))
+            x = x * K.squeeze(-1)
+
         y = x * self.a[0]
         for i in range(1, len(self.a)):
             x = self.zerodf(x, c) * self.weights[i]
             y += x * self.a[i]
 
-        if not self.ignore_gain:
+        if not self.ignore_gain and not self.gain_first:
             K = torch.exp(self.linear_intpl(c0))
             y *= K.squeeze(-1)
         return y

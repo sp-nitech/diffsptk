@@ -27,6 +27,8 @@ class PseudoInverseMGLSADigitalFilter(BaseNonFunctionalModule):
         super().__init__()
 
         self.mglsadf = PseudoMGLSADigitalFilter(filter_order, frame_period, **kwargs)
+        if hasattr(self.mglsadf.mglsadf, "gain_first"):
+            setattr(self.mglsadf.mglsadf, "gain_first", True)
 
     def forward(self, y: torch.Tensor, mc: torch.Tensor) -> torch.Tensor:
         """Apply an inverse MGLSA digital filter.
