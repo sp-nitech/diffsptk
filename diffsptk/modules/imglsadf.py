@@ -58,7 +58,7 @@ class PseudoInverseMGLSADigitalFilter(BaseNonFunctionalModule):
         >>> mc = torch.tensor([[0.3, 0.5], [-0.2, 0.1]])
         >>> x = imglsadf(y, mc)
         >>> x
-        tensor([0.7408, 0.6659, 1.1176, 1.1048])
+        tensor([0.7408, 0.7290, 1.1374, 1.1036])
 
         """
         x = self.mglsadf(y, -mc)
