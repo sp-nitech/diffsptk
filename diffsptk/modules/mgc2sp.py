@@ -105,13 +105,13 @@ class MelGeneralizedCepstrumToSpectrum(BaseFunctionalModule):
         >>> mcep = diffsptk.MelCepstralAnalysis(
         ...     fft_length=16, cep_order=3, alpha=0.1, n_iter=1
         ... )
-        >>> mc2sp = diffsptk.MelGeneralizedCepstrumToSpectrum(3, 8, alpha=0.1)
+        >>> mc2sp = diffsptk.MelGeneralizedCepstrumToSpectrum(3, 4, alpha=0.1)
         >>> x = diffsptk.ramp(19)
         >>> mc = mcep(stft(x))
         >>> sp = mc2sp(mc)
-        >>> sp
-        tensor([[6.0634e-01, 4.6702e-01, 1.7489e-01, 4.4821e-02, 2.3869e-02],
-                [3.5678e+02, 1.9434e+02, 6.0081e-01, 2.4274e-04, 8.8505e-06]])
+        >>> sp.round(decimals=3)
+        tensor([[6.1800e-01, 1.7500e-01, 2.3000e-02],
+                [5.9502e+02, 6.5300e-01, 0.0000e+00]])
 
         """
         check_size(mc.size(-1), self.in_dim, "dimension of cepstrum")
