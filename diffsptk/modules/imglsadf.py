@@ -27,6 +27,8 @@ class PseudoInverseMGLSADigitalFilter(BaseNonFunctionalModule):
         super().__init__()
 
         self.mglsadf = PseudoMGLSADigitalFilter(filter_order, frame_period, **kwargs)
+        if hasattr(self.mglsadf.mglsadf, "gain_first"):
+            setattr(self.mglsadf.mglsadf, "gain_first", True)
 
     def forward(self, y: torch.Tensor, mc: torch.Tensor) -> torch.Tensor:
         """Apply an inverse MGLSA digital filter.
@@ -56,7 +58,7 @@ class PseudoInverseMGLSADigitalFilter(BaseNonFunctionalModule):
         >>> mc = torch.tensor([[0.3, 0.5], [-0.2, 0.1]])
         >>> x = imglsadf(y, mc)
         >>> x
-        tensor([0.7408, 0.6659, 1.1176, 1.1048])
+        tensor([0.7408, 0.7290, 1.1374, 1.1036])
 
         """
         x = self.mglsadf(y, -mc)
