@@ -99,7 +99,7 @@ class ParcorCoefficientsToLinearPredictiveCoefficients(BaseFunctionalModule):
 
     @staticmethod
     def _forward(k: torch.Tensor, *, gamma: float) -> torch.Tensor:
-        a = k / gamma
+        a = torch.cat((k[..., :1], k[..., 1:] / gamma), dim=-1)
         for m in range(2, k.size(-1)):
             km = k[..., m : m + 1]
             am = a[..., 1:m]
