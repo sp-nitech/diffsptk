@@ -42,3 +42,25 @@ def test_compatibility(device, dtype, module, M=9, B=2):
     )
 
     U.check_differentiability(device, dtype, par2lpc, [B, M + 1])
+
+
+@pytest.mark.parametrize("gamma", [0.5, -0.5])
+def test_inverse(device, dtype, gamma, L=32, M=9, B=2):
+    par2lpc = diffsptk.ParcorCoefficientsToLinearPredictiveCoefficients(M, gamma)
+
+    tmp1 = "par2lpc.tmp1"
+    tmp2 = "par2lpc.tmp2"
+    U.check_compatibility(
+        device,
+        dtype,
+        par2lpc,
+        [
+            f"nrand -l {B * L} | lpc -l {L} -m {M} > {tmp1}",
+            f"lpc2par -m {M} -g {gamma} {tmp1} > {tmp2}",
+        ],
+        f"cat {tmp2}",
+        f"cat {tmp1}",
+        [f"rm {tmp1} {tmp2}"],
+        dx=M + 1,
+        dy=M + 1,
+    )
