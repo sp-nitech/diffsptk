@@ -18,7 +18,7 @@
 import torch
 
 from ..typing import Callable
-from ..utils.private import filter_values, get_layer
+from ..utils.private import filter_values, get_layer, unpack_zeroth
 from .base import BaseFunctionalModule, Precomputed
 from .c2acr import CepstrumToAutocorrelation
 from .freqt import FrequencyTransform
@@ -137,7 +137,7 @@ class MelCepstrumPowerNormalization(BaseFunctionalModule):
 
     @staticmethod
     def _forward(x: torch.Tensor, *, freqt: Callable, c2acr: Callable) -> torch.Tensor:
-        x0, x1 = torch.split(x, [1, x.size(-1) - 1], dim=-1)
+        x0, x1 = unpack_zeroth(x)
         P = torch.log(c2acr(freqt(x)))
         y = torch.cat((P, x0 - 0.5 * P, x1), dim=-1)
         return y

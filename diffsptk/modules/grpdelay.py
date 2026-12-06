@@ -136,7 +136,7 @@ class GroupDelay(BaseFunctionalModule):
         if a is None:
             order = 0
         else:
-            a = cast(torch.Tensor, remove_gain(a))
+            a = remove_gain(a)
             order = a.size(-1) - 1
 
         if b is None:

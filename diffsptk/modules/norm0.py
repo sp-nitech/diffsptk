@@ -16,7 +16,7 @@
 
 import torch
 
-from ..utils.private import check_size, filter_values
+from ..utils.private import check_size, filter_values, pack_zeroth, unpack_zeroth
 from .base import BaseFunctionalModule, Precomputed
 
 
@@ -87,8 +87,8 @@ class AllPoleToAllZeroDigitalFilterCoefficients(BaseFunctionalModule):
 
     @staticmethod
     def _forward(a: torch.Tensor) -> torch.Tensor:
-        K, a1 = torch.split(a, [1, a.size(-1) - 1], dim=-1)
+        K, a1 = unpack_zeroth(a)
         b0 = torch.reciprocal(K)
         b1 = a1 * b0
-        b = torch.cat((b0, b1), dim=-1)
+        b = pack_zeroth(b0, b1)
         return b

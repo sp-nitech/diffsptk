@@ -18,7 +18,7 @@
 import torch
 
 from ..typing import Callable
-from ..utils.private import filter_values, get_layer, remove_gain
+from ..utils.private import extract_gain, filter_values, get_layer
 from .base import BaseFunctionalModule, Precomputed
 from .fftr import RealValuedFastFourierTransform
 
@@ -160,12 +160,12 @@ class Spectrum(BaseFunctionalModule):
         fftr: Callable,
     ) -> torch.Tensor:
         if b is not None and a is not None:
-            K, a = remove_gain(a, return_gain=True)
+            K, a = extract_gain(a)
             X = K * (fftr(b) / fftr(a))
         elif b is not None:
             X = fftr(b)
         elif a is not None:
-            K, a = remove_gain(a, return_gain=True)
+            K, a = extract_gain(a)
             X = K / fftr(a)
         else:
             raise ValueError("Either b or a must be specified.")

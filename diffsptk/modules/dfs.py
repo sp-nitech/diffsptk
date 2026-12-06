@@ -22,7 +22,7 @@ import torch.nn.functional as F
 from torch import nn
 
 from ..typing import ArrayLike
-from ..utils.private import filter_values, iir, remove_gain, to, to_3d
+from ..utils.private import extract_gain, filter_values, iir, to, to_3d
 from .base import BaseFunctionalModule, Precomputed
 
 
@@ -143,7 +143,7 @@ class InfiniteImpulseResponseDigitalFilter(BaseFunctionalModule):
             # Pre-compute the truncated impulse response.
             impulse = torch.zeros(ir_length, device=device, dtype=torch.double)
             impulse[0] = 1
-            K, a1 = remove_gain(to(a_coef, dtype=torch.double), return_gain=True)
+            K, a1 = extract_gain(to(a_coef, dtype=torch.double))
             h = iir(impulse, K * to(b_coef, dtype=torch.double), a1)
             h = h.view(1, 1, -1).flip(-1)
             b_coef = to(h, dtype=dtype)
@@ -158,6 +158,6 @@ class InfiniteImpulseResponseDigitalFilter(BaseFunctionalModule):
             y = F.conv1d(y, b)
             y = y.view_as(x)
         else:
-            K, a = remove_gain(a, return_gain=True)
+            K, a = extract_gain(a)
             y = iir(x, K * b, a)
         return y

@@ -17,7 +17,7 @@
 import torch
 
 from ..typing import Callable
-from ..utils.private import check_size, filter_values
+from ..utils.private import check_size, filter_values, unpack_zeroth
 from .base import BaseFunctionalModule, Precomputed
 from .linear_intpl import LinearInterpolation
 
@@ -129,7 +129,7 @@ class AllPoleDigitalFilter(BaseFunctionalModule):
         a = a.reshape(-1, *a.shape[-2:])
 
         a = LinearInterpolation._func(a, frame_period)
-        K, a = torch.split(a, [1, a.size(-1) - 1], dim=-1)
+        K, a = unpack_zeroth(a)
         if not ignore_gain:
             x = K[..., 0] * x
 

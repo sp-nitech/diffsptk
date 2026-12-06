@@ -18,7 +18,7 @@
 import torch
 
 from ..typing import Callable
-from ..utils.private import filter_values, get_layer, to
+from ..utils.private import filter_values, get_layer, to, unpack_zeroth
 from .base import BaseFunctionalModule, Precomputed
 from .dct import DiscreteCosineTransform
 from .fbank import MelFilterBankAnalysis
@@ -252,5 +252,5 @@ class MelFrequencyCepstralCoefficientsAnalysis(BaseFunctionalModule):
         y, E = fbank(x)
         y = dct(y)
         y = y[..., : len(liftering_vector)] * liftering_vector
-        c, y = torch.split(y, [1, y.size(-1) - 1], dim=-1)
+        c, y = unpack_zeroth(y)
         return formatter(y, c, E)

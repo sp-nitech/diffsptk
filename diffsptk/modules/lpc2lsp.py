@@ -18,7 +18,14 @@ import torch
 import torch.nn.functional as F
 
 from ..typing import Callable
-from ..utils.private import TAU, check_size, deconv1d, filter_values
+from ..utils.private import (
+    TAU,
+    check_size,
+    deconv1d,
+    filter_values,
+    pack_zeroth,
+    unpack_zeroth,
+)
 from .base import BaseFunctionalModule, Precomputed
 from .root_pol import PolynomialToRoots
 
@@ -167,7 +174,7 @@ class LinearPredictiveCoefficientsToLineSpectralPairs(BaseFunctionalModule):
         kernel_q: torch.Tensor,
     ) -> torch.Tensor:
         M = a.size(-1) - 1
-        K, a = torch.split(a, [1, M], dim=-1)
+        K, a = unpack_zeroth(a)
         if log_gain:
             K = torch.log(K)
 
@@ -193,5 +200,5 @@ class LinearPredictiveCoefficientsToLineSpectralPairs(BaseFunctionalModule):
 
         w = w.view_as(a)
         w = formatter(w)
-        w = torch.cat((K, w), dim=-1)
+        w = pack_zeroth(K, w)
         return w

@@ -16,7 +16,13 @@
 
 import torch
 
-from ..utils.private import check_size, filter_values, symmetric_toeplitz
+from ..utils.private import (
+    check_size,
+    filter_values,
+    pack_zeroth,
+    symmetric_toeplitz,
+    unpack_zeroth,
+)
 from .base import BaseFunctionalModule, Precomputed
 
 
@@ -112,7 +118,7 @@ class LevinsonDurbin(BaseFunctionalModule):
 
     @staticmethod
     def _forward(r: torch.Tensor, *, eye: torch.Tensor) -> torch.Tensor:
-        r0, r1 = torch.split(r, [1, r.size(-1) - 1], dim=-1)
+        r0, r1 = unpack_zeroth(r)
 
         # Make Toeplitz matrix.
         R = symmetric_toeplitz(r[..., :-1]) + eye  # [..., M, M]
@@ -123,5 +129,5 @@ class LevinsonDurbin(BaseFunctionalModule):
         # Compute gain.
         K = torch.sqrt((r1 * a).sum(-1, keepdim=True) + r0)
 
-        a = torch.cat((K, a), dim=-1)
+        a = pack_zeroth(K, a)
         return a

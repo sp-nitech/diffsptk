@@ -16,7 +16,7 @@
 
 import torch
 
-from ..utils.private import check_size, filter_values
+from ..utils.private import check_size, filter_values, pack_zeroth, unpack_zeroth
 from .base import BaseFunctionalModule, Precomputed
 
 
@@ -86,6 +86,6 @@ class ParcorCoefficientsToLogAreaRatio(BaseFunctionalModule):
 
     @staticmethod
     def _forward(k: torch.Tensor, *, c: float) -> torch.Tensor:
-        K, k = torch.split(k, [1, k.size(-1) - 1], dim=-1)
-        g = torch.cat((K, c * torch.atanh(k)), dim=-1)
+        K, k = unpack_zeroth(k)
+        g = pack_zeroth(K, c * torch.atanh(k))
         return g

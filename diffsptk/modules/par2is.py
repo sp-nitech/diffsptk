@@ -16,7 +16,7 @@
 
 import torch
 
-from ..utils.private import check_size, filter_values
+from ..utils.private import check_size, filter_values, pack_zeroth, unpack_zeroth
 from .base import BaseFunctionalModule, Precomputed
 
 
@@ -85,8 +85,8 @@ class ParcorCoefficientsToInverseSine(BaseFunctionalModule):
 
     @staticmethod
     def _forward(k: torch.Tensor, *, c: float) -> torch.Tensor:
-        K, k = torch.split(k, [1, k.size(-1) - 1], dim=-1)
+        K, k = unpack_zeroth(k)
         eps = 1e-6
         k = torch.clip(k, min=-1 + eps, max=1 - eps)
-        s = torch.cat((K, c * torch.asin(k)), dim=-1)
+        s = pack_zeroth(K, c * torch.asin(k))
         return s
