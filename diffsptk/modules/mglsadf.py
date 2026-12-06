@@ -22,7 +22,15 @@ import torch
 import torch.nn.functional as F
 from torch import nn
 
-from ..utils.private import Lambda, check_size, get_gamma, remove_gain, to
+from ..utils.private import (
+    Lambda,
+    check_size,
+    extract_gain,
+    get_gamma,
+    remove_gain,
+    to,
+    unpack_zeroth,
+)
 from .b2mc import MLSADigitalFilterCoefficientsToMelCepstrum
 from .base import BaseNonFunctionalModule
 from .c2mpir import CepstrumToMinimumPhaseImpulseResponse
@@ -39,7 +47,7 @@ from .zerodf import AllZeroDigitalFilter
 
 
 def mirror(x: torch.Tensor, half: bool = False) -> torch.Tensor:
-    x0, x1 = torch.split(x, [1, x.size(-1) - 1], dim=-1)
+    x0, x1 = unpack_zeroth(x)
     if half:
         x1 = x1 * 0.5
     y = torch.cat((x1.flip(-1), x0, x1), dim=-1)
@@ -371,7 +379,7 @@ class MultiStageFIRFilter(nn.Module):
             c = torch.cat([c1_max, c0_dummy, c1_min], dim=-1)
         else:
             c = self.mgc2c(mc)
-            c0, c = remove_gain(c, value=0, return_gain=True)
+            c0, c = extract_gain(c, value=0)
             if self.phase == "minimum":
                 pass
             elif self.phase == "maximum":
@@ -760,7 +768,7 @@ class MultiStageIIRFilter(nn.Module):
         mc = mc.reshape(-1, *mc.shape[-2:])
 
         c = self.mgc2c(mc)
-        c0, c1 = torch.split(c, [1, c.size(-1) - 1], dim=-1)
+        c0, c1 = unpack_zeroth(c)
         c_b = self.linear_intpl(c1.flip(-1))
         c_a = self.linear_intpl(c1)
 
@@ -801,7 +809,7 @@ class MultiStageIIRFilter(nn.Module):
             c_a = self.frame_c(c_a)
             c_a = c_a.reshape(y.size(0), y.size(1), M)
 
-        c_a1, c_a2 = torch.split(c_a, [1, c_a.size(-1) - 1], dim=-1)
+        c_a1, c_a2 = unpack_zeroth(c_a)
         c_a2 = F.pad(c_a2, (1, 0))
 
         def compute_roots(a: torch.Tensor) -> torch.Tensor:

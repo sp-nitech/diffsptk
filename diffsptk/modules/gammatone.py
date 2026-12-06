@@ -19,7 +19,7 @@ import math
 import numpy as np
 import torch
 
-from ..utils.private import TAU, to
+from ..utils.private import TAU, to, unpack_zeroth
 from .base import BaseNonFunctionalModule
 from .poledf import AllPoleDigitalFilter
 from .zerodf import AllZeroDigitalFilter
@@ -226,7 +226,7 @@ class GammatoneFilterBankAnalysis(BaseNonFunctionalModule):
 
         """
         gamma = self.a.size(-1) - 1
-        K, a = torch.split(self.a, [1, gamma], dim=-1)
+        K, a = unpack_zeroth(self.a)
         if self.exact:
             ramp = torch.arange(gamma + 1, device=z.device)
             zs = z.unsqueeze(1) ** -ramp  # (C, M+1)

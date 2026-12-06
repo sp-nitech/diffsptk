@@ -16,7 +16,7 @@
 
 import torch
 
-from ..utils.private import check_size, filter_values
+from ..utils.private import check_size, filter_values, unpack_zeroth
 from .base import BaseFunctionalModule, Precomputed
 from .linear_intpl import LinearInterpolation
 from .ltcdf import AllPoleLatticeDigitalFilter
@@ -113,7 +113,7 @@ class AllZeroLatticeDigitalFilter(BaseFunctionalModule):
         check_size(x.size(-1), k.size(-2) * frame_period, "sequence length")
 
         k = LinearInterpolation._func(k, frame_period)
-        K, k = torch.split(k, [1, k.size(-1) - 1], dim=-1)
+        K, k = unpack_zeroth(k)
 
         a = AllPoleLatticeDigitalFilter._lattice_to_direct_form(k)
         y = AllZeroDigitalFilter._func(x, a, frame_period=1)

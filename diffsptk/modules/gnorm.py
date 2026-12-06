@@ -16,7 +16,13 @@
 
 import torch
 
-from ..utils.private import check_size, filter_values, get_gamma
+from ..utils.private import (
+    check_size,
+    filter_values,
+    get_gamma,
+    pack_zeroth,
+    unpack_zeroth,
+)
 from .base import BaseFunctionalModule, Precomputed
 
 
@@ -100,7 +106,7 @@ class GeneralizedCepstrumGainNormalization(BaseFunctionalModule):
 
     @staticmethod
     def _forward(x: torch.Tensor, *, gamma: float) -> torch.Tensor:
-        x0, x1 = torch.split(x, [1, x.size(-1) - 1], dim=-1)
+        x0, x1 = unpack_zeroth(x)
         if gamma == 0:
             K = torch.exp(x0)
             y = x1
@@ -108,5 +114,5 @@ class GeneralizedCepstrumGainNormalization(BaseFunctionalModule):
             z = 1 + gamma * x0
             K = torch.pow(z, 1 / gamma)
             y = x1 / z
-        y = torch.cat((K, y), dim=-1)
+        y = pack_zeroth(K, y)
         return y

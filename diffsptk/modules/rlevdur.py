@@ -17,7 +17,7 @@
 import numpy as np
 import torch
 
-from ..utils.private import check_size, filter_values, remove_gain, to
+from ..utils.private import check_size, extract_gain, filter_values, to
 from .base import BaseFunctionalModule, Precomputed
 
 
@@ -117,7 +117,7 @@ class ReverseLevinsonDurbin(BaseFunctionalModule):
     @staticmethod
     def _forward(a: torch.Tensor, *, phase_factors: torch.Tensor) -> torch.Tensor:
         M = a.size(-1) - 1
-        K, a = remove_gain(a, return_gain=True)
+        K, a = extract_gain(a)
         A = torch.sum(a.unsqueeze(-1) * phase_factors, dim=-2)
         r = torch.fft.irfft((K / A.abs()) ** 2)[..., : M + 1]
         return r

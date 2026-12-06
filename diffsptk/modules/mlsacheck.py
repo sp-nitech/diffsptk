@@ -18,7 +18,7 @@ import warnings
 
 import torch
 
-from ..utils.private import check_size, filter_values, to
+from ..utils.private import check_size, filter_values, pack_zeroth, to, unpack_zeroth
 from .base import BaseFunctionalModule, Precomputed
 
 
@@ -195,7 +195,7 @@ class MLSADigitalFilterStabilityCheck(BaseFunctionalModule):
                 raise ValueError("clip is not supported in fast mode.")
             max_amplitude = mc.sum(-1, keepdim=True) - gain
         else:
-            c1 = torch.cat((mc[..., :1] - gain, mc[..., 1:]), dim=-1)
+            c1 = pack_zeroth(mc[..., :1] - gain, mc[..., 1:])
             C1 = torch.fft.rfft(c1, n=n_fft)
             C1_amplitude = C1.abs()
             max_amplitude = torch.amax(C1_amplitude, dim=-1, keepdim=True)
@@ -220,11 +220,11 @@ class MLSADigitalFilterStabilityCheck(BaseFunctionalModule):
         scale = torch.clip(scale, max=1)  # type: ignore[assignment]
 
         if fast:
-            c0, c1 = torch.split(mc, [1, mc.size(-1) - 1], dim=-1)
+            c0, c1 = unpack_zeroth(mc)
             c0 = (c0 - gain) * scale + gain
             c1 = c1 * scale
-            c2 = torch.cat((c0, c1), dim=-1)
+            c2 = pack_zeroth(c0, c1)
         else:
             c2 = torch.fft.irfft(C1 * scale)[..., : mc.size(-1)]
-            c2 = torch.cat((c2[..., :1] + gain, c2[..., 1:]), dim=-1)
+            c2 = pack_zeroth(c2[..., :1] + gain, c2[..., 1:])
         return c2

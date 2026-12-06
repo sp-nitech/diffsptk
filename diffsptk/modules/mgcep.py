@@ -22,8 +22,10 @@ from ..utils.private import (
     fill_warping_matrix,
     get_gamma,
     hankel,
+    pack_zeroth,
     symmetric_toeplitz,
     to,
+    unpack_zeroth,
 )
 from .b2mc import MLSADigitalFilterCoefficientsToMelCepstrum
 from .base import BaseNonFunctionalModule
@@ -191,7 +193,7 @@ class MelGeneralizedCepstralAnalysis(BaseNonFunctionalModule):
                 return eps
 
             b0 = torch.zeros(*b1.shape[:-1], 1, device=b1.device, dtype=b1.dtype)
-            b = torch.cat((b0, b1), dim=-1)
+            b = pack_zeroth(b0, b1)
             c = self.cfreqt(b)
             C = torch.fft.rfft(c, n=self.fft_length)
 
@@ -246,13 +248,13 @@ class MelGeneralizedCepstralAnalysis(BaseNonFunctionalModule):
         b0, b1 = newton(-1, b1)
 
         if self.gamma != -1:
-            b = torch.cat((b0, b1), dim=-1)
+            b = pack_zeroth(b0, b1)
             b = self.b2b(b)
-            _, b1 = torch.split(b, [1, M], dim=-1)
+            _, b1 = unpack_zeroth(b)
             for _ in range(self.n_iter):
                 b0, b1 = newton(self.gamma, b1)
 
-        b = torch.cat((b0, b1), dim=-1)
+        b = pack_zeroth(b0, b1)
         mc = self.b2mc(b)
         return mc
 

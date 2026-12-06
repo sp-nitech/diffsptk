@@ -26,6 +26,7 @@ from ..utils.private import (
     hz_to_auditory,
     replicate1,
     to,
+    unpack_zeroth,
 )
 from .base import BaseFunctionalModule, Precomputed
 from .fbank import MelFilterBankAnalysis
@@ -316,5 +317,5 @@ class PerceptualLinearPredictiveCoefficientsAnalysis(BaseFunctionalModule):
         y = replicate1(y)
         y = torch.fft.hfft(y, norm="forward").real[..., : len(liftering_vector)]
         y = lpc2c(levdur(y)) * liftering_vector
-        c, y = torch.split(y, [1, y.size(-1) - 1], dim=-1)
+        c, y = unpack_zeroth(y)
         return formatter(y, c, E)

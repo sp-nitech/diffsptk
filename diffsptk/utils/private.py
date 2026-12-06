@@ -197,16 +197,23 @@ def replicate1(x: torch.Tensor, left: bool = True, right: bool = True) -> torch.
     return y
 
 
-def remove_gain(
-    a: torch.Tensor, value: float = 1, return_gain: bool = False
-) -> tuple[torch.Tensor, torch.Tensor] | torch.Tensor:
-    K, a1 = torch.split(a, [1, a.size(-1) - 1], dim=-1)
-    a = F.pad(a1, (1, 0), value=value)
-    if return_gain:
-        ret = (K, a)
-    else:
-        ret = a
-    return ret
+def unpack_zeroth(x: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+    return x[..., :1], x[..., 1:]
+
+
+def pack_zeroth(x0: torch.Tensor, x1: torch.Tensor) -> torch.Tensor:
+    return torch.cat((x0, x1), dim=-1)
+
+
+def extract_gain(
+    a: torch.Tensor, value: float = 1
+) -> tuple[torch.Tensor, torch.Tensor]:
+    K, a1 = unpack_zeroth(a)
+    return K, F.pad(a1, (1, 0), value=value)
+
+
+def remove_gain(a: torch.Tensor, value: float = 1) -> torch.Tensor:
+    return extract_gain(a, value)[1]
 
 
 def get_resample_params(mode: str = "kaiser_best") -> dict[str, Any]:

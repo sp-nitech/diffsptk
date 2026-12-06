@@ -18,7 +18,7 @@ import numpy as np
 import torch
 
 from ..typing import Callable
-from ..utils.private import check_size, filter_values, to
+from ..utils.private import check_size, filter_values, to, unpack_zeroth
 from .base import BaseFunctionalModule, Precomputed
 
 LOG_ZERO = -1.0e10
@@ -199,7 +199,7 @@ class LineSpectralPairsToSpectrum(BaseFunctionalModule):
         def floor_log(x):
             return torch.clip(torch.log(x), min=LOG_ZERO)
 
-        K, w = torch.split(w, [1, w.size(-1) - 1], dim=-1)
+        K, w = unpack_zeroth(w)
         if not log_gain:
             K = floor_log(K)
 

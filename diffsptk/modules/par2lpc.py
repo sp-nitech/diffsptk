@@ -16,7 +16,7 @@
 
 import torch
 
-from ..utils.private import check_size, filter_values
+from ..utils.private import check_size, filter_values, pack_zeroth, unpack_zeroth
 from .base import BaseFunctionalModule, Precomputed
 from .lpc2par import LinearPredictiveCoefficientsToParcorCoefficients
 
@@ -99,9 +99,11 @@ class ParcorCoefficientsToLinearPredictiveCoefficients(BaseFunctionalModule):
 
     @staticmethod
     def _forward(k: torch.Tensor, *, gamma: float) -> torch.Tensor:
-        a = k / gamma
-        for m in range(2, k.size(-1)):
-            km = k[..., m : m + 1]
-            am = a[..., 1:m]
-            a[..., 1:m] = am + km * am.flip(-1)
+        K, k1 = unpack_zeroth(k)
+        a1 = k1 / gamma
+        for m in range(1, k1.size(-1)):
+            km = k1[..., m : m + 1]
+            am = a1[..., :m]
+            a1[..., :m] = am + km * am.flip(-1)
+        a = pack_zeroth(K, a1)
         return a

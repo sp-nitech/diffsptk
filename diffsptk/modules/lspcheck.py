@@ -18,7 +18,7 @@ import warnings
 
 import torch
 
-from ..utils.private import check_size, filter_values
+from ..utils.private import check_size, filter_values, pack_zeroth, unpack_zeroth
 from .base import BaseFunctionalModule, Precomputed
 
 
@@ -115,7 +115,7 @@ class LineSpectralPairsStabilityCheck(BaseFunctionalModule):
     def _forward(
         w: torch.Tensor, *, min_distance: float, n_iter: int, warn_type: str
     ) -> torch.Tensor:
-        K, w1 = torch.split(w, [1, w.size(-1) - 1], dim=-1)
+        K, w1 = unpack_zeroth(w)
 
         distance = torch.diff(w1, dim=-1)
         if torch.any(distance <= 0) or torch.any(w1 <= 0) or torch.any(torch.pi <= w1):
@@ -141,5 +141,5 @@ class LineSpectralPairsStabilityCheck(BaseFunctionalModule):
             if torch.all(min_distance - 1e-16 <= distance):
                 break
 
-        w2 = torch.cat((K, w1), dim=-1)
+        w2 = pack_zeroth(K, w1)
         return w2

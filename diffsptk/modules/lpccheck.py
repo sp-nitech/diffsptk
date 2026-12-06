@@ -18,7 +18,7 @@ import warnings
 
 import torch
 
-from ..utils.private import check_size, filter_values
+from ..utils.private import check_size, filter_values, pack_zeroth, unpack_zeroth
 from .base import BaseFunctionalModule, Precomputed
 from .lpc2par import LinearPredictiveCoefficientsToParcorCoefficients
 from .par2lpc import ParcorCoefficientsToLinearPredictiveCoefficients
@@ -103,7 +103,7 @@ class LinearPredictiveCoefficientsStabilityCheck(BaseFunctionalModule):
     @staticmethod
     def _forward(a: torch.Tensor, *, bound: float, warn_type: str) -> torch.Tensor:
         k = LinearPredictiveCoefficientsToParcorCoefficients._func(a)
-        K, k1 = torch.split(k, [1, k.size(-1) - 1], dim=-1)
+        K, k1 = unpack_zeroth(k)
 
         if torch.any(1 <= torch.abs(k1)):
             if warn_type == "ignore":
@@ -116,6 +116,6 @@ class LinearPredictiveCoefficientsStabilityCheck(BaseFunctionalModule):
                 raise RuntimeError
 
         k1 = torch.clip(k1, -bound, bound)
-        k2 = torch.cat((K, k1), dim=-1)
+        k2 = pack_zeroth(K, k1)
         a2 = ParcorCoefficientsToLinearPredictiveCoefficients._func(k2)
         return a2

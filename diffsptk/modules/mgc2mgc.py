@@ -22,7 +22,15 @@ import torch.nn.functional as F
 from torch import nn
 
 from ..typing import Callable
-from ..utils.private import cexp, check_size, clog, filter_values, to
+from ..utils.private import (
+    cexp,
+    check_size,
+    clog,
+    filter_values,
+    pack_zeroth,
+    to,
+    unpack_zeroth,
+)
 from .base import BaseFunctionalModule, Precomputed
 from .freqt import FrequencyTransform
 from .gnorm import GeneralizedCepstrumGainNormalization as GainNormalization
@@ -357,7 +365,7 @@ class GeneralizedCepstrumToGeneralizedCepstrum(nn.Module):
             C2 = (r * torch.cos(theta) - 1) / out_gamma
 
         c02 = torch.fft.ifft(C2).real[..., : out_order + 1]
-        c2 = torch.cat((c1[..., :1], 2 * c02[..., 1:]), dim=-1)
+        c2 = pack_zeroth(c1[..., :1], 2 * c02[..., 1:])
         return c2
 
     _func = _forward
@@ -381,8 +389,8 @@ class GammaDivision(nn.Module):
 
     @staticmethod
     def _func(c: torch.Tensor, gamma: float) -> torch.Tensor:
-        c0, c1 = torch.split(c, [1, c.size(-1) - 1], dim=-1)
-        return torch.cat((c0, c1 / gamma), dim=-1)
+        c0, c1 = unpack_zeroth(c)
+        return pack_zeroth(c0, c1 / gamma)
 
 
 class GammaMultiplication(nn.Module):
@@ -403,8 +411,8 @@ class GammaMultiplication(nn.Module):
 
     @staticmethod
     def _func(c: torch.Tensor, gamma: float) -> torch.Tensor:
-        c0, c1 = torch.split(c, [1, c.size(-1) - 1], dim=-1)
-        return torch.cat((c0, c1 * gamma), dim=-1)
+        c0, c1 = unpack_zeroth(c)
+        return pack_zeroth(c0, c1 * gamma)
 
 
 class ZerothGammaDivision(nn.Module):
@@ -414,13 +422,13 @@ class ZerothGammaDivision(nn.Module):
         self.g = 1 / gamma
 
     def forward(self, c: torch.Tensor) -> torch.Tensor:
-        c0, c1 = torch.split(c, [1, self.cep_order], dim=-1)
-        return torch.cat(((c0 - 1) * self.g, c1), dim=-1)
+        c0, c1 = unpack_zeroth(c)
+        return pack_zeroth((c0 - 1) * self.g, c1)
 
     @staticmethod
     def _func(c: torch.Tensor, gamma: float) -> torch.Tensor:
-        c0, c1 = torch.split(c, [1, c.size(-1) - 1], dim=-1)
-        return torch.cat(((c0 - 1) / gamma, c1), dim=-1)
+        c0, c1 = unpack_zeroth(c)
+        return pack_zeroth((c0 - 1) / gamma, c1)
 
 
 class ZerothGammaMultiplication(nn.Module):
@@ -430,10 +438,10 @@ class ZerothGammaMultiplication(nn.Module):
         self.g = gamma
 
     def forward(self, c: torch.Tensor) -> torch.Tensor:
-        c0, c1 = torch.split(c, [1, self.cep_order], dim=-1)
-        return torch.cat((c0 * self.g + 1, c1), dim=-1)
+        c0, c1 = unpack_zeroth(c)
+        return pack_zeroth(c0 * self.g + 1, c1)
 
     @staticmethod
     def _func(c: torch.Tensor, gamma: float) -> torch.Tensor:
-        c0, c1 = torch.split(c, [1, c.size(-1) - 1], dim=-1)
-        return torch.cat((c0 * gamma + 1, c1), dim=-1)
+        c0, c1 = unpack_zeroth(c)
+        return pack_zeroth(c0 * gamma + 1, c1)

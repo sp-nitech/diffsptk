@@ -16,7 +16,7 @@
 
 import torch
 
-from ..utils.private import check_size, filter_values, get_gamma
+from ..utils.private import check_size, filter_values, get_gamma, unpack_zeroth
 from .base import BaseFunctionalModule, Precomputed
 
 
@@ -102,7 +102,7 @@ class LinearPredictiveCoefficientsToParcorCoefficients(BaseFunctionalModule):
     @staticmethod
     def _forward(a: torch.Tensor, *, gamma: float) -> torch.Tensor:
         M = a.size(-1) - 1
-        K, a = torch.split(a, [1, M], dim=-1)
+        K, a = unpack_zeroth(a)
 
         ks = []
         a = a * gamma

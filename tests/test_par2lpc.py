@@ -15,6 +15,7 @@
 # ------------------------------------------------------------------------ #
 
 import pytest
+import torch
 
 import diffsptk
 import tests.utils as U
@@ -42,3 +43,28 @@ def test_compatibility(device, dtype, module, M=9, B=2):
     )
 
     U.check_differentiability(device, dtype, par2lpc, [B, M + 1])
+
+
+@pytest.mark.skip_float_check
+@pytest.mark.parametrize("module", [False, True])
+@pytest.mark.parametrize("gamma", [1, 0.5, -0.5])
+def test_reversibility(device, dtype, module, gamma, M=9, B=2):
+    params = {"lpc_order": M, "gamma": gamma}
+    par2lpc = U.choice(
+        module,
+        diffsptk.ParcorCoefficientsToLinearPredictiveCoefficients,
+        diffsptk.functional.par2lpc,
+        params,
+    )
+    lpc2par = U.choice(
+        module,
+        diffsptk.LinearPredictiveCoefficientsToParcorCoefficients,
+        diffsptk.functional.lpc2par,
+        params,
+    )
+
+    # Keep |k| < 1 so that the step-down recursion in lpc2par is stable. Its rounding
+    # error grows with prod 1 / (1 - k^2), which is too large for float32.
+    k = torch.randn(B, M + 1, device=device, dtype=dtype).clip(-0.9, 0.9)
+    k2 = lpc2par(par2lpc(k))
+    assert U.allclose(k.cpu(), k2.cpu(), dtype=dtype)
