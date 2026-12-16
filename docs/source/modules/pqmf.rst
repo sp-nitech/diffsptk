@@ -7,6 +7,7 @@ pqmf
 
 .. autoclass:: diffsptk.PseudoQuadratureMirrorFilterBankAnalysis
     :members:
+    :inherited-members: Module
 
 .. seealso::
 

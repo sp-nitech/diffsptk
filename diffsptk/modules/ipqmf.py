@@ -14,19 +14,14 @@
 # limitations under the License.                                           #
 # ------------------------------------------------------------------------ #
 
-import warnings
-
-import numpy as np
 import torch
 import torch.nn.functional as F
 from torch import nn
 
-from ..utils.private import to
-from .base import BaseNonFunctionalModule
-from .pqmf import make_filter_banks
+from .pqmf import BasePseudoQuadratureMirrorFilterBank
 
 
-class PseudoQuadratureMirrorFilterBankSynthesis(BaseNonFunctionalModule):
+class PseudoQuadratureMirrorFilterBankSynthesis(BasePseudoQuadratureMirrorFilterBank):
     """See `this page <https://sp-nitech.github.io/sptk/latest/main/ipqmf.html>`_
     for details.
 
@@ -42,7 +37,9 @@ class PseudoQuadratureMirrorFilterBankSynthesis(BaseNonFunctionalModule):
         The stopband attenuation in dB.
 
     learnable : bool
-        Whether to make the filter-bank coefficients learnable.
+        Whether to make the prototype filter learnable. The cosine modulation is kept
+        fixed and the prototype filter is kept symmetric. The prototype filter can be
+        shared with PQMF by ``share_prototype_filter``.
 
     device : torch.device or None
         The device of this module.
@@ -74,21 +71,16 @@ class PseudoQuadratureMirrorFilterBankSynthesis(BaseNonFunctionalModule):
         dtype: torch.dtype | None = None,
         **kwargs,
     ) -> None:
-        super().__init__()
-
-        # Make filterbanks.
-        filters, is_converged = make_filter_banks(
-            n_band, filter_order, mode="synthesis", alpha=alpha, **kwargs
+        super().__init__(
+            n_band,
+            filter_order,
+            mode="synthesis",
+            alpha=alpha,
+            learnable=learnable,
+            device=device,
+            dtype=dtype,
+            **kwargs,
         )
-        if not is_converged:
-            warnings.warn("Failed to find PQMF coefficients.")
-        filters = np.expand_dims(filters, 0)
-        filters = np.flip(filters, 2).copy()
-        filters = to(filters, device=device, dtype=dtype)
-        if learnable:
-            self.filters = nn.Parameter(filters)
-        else:
-            self.register_buffer("filters", filters, persistent=False)
 
         # Make padding module.
         if filter_order % 2 == 0:
@@ -134,7 +126,7 @@ class PseudoQuadratureMirrorFilterBankSynthesis(BaseNonFunctionalModule):
         if y.dim() != 3:
             raise ValueError("Input must be 3D tensor.")
 
-        x = F.conv1d(self.pad(y), self.filters)
+        x = F.conv1d(self.pad(y), self._get_filters())
         if not keepdim:
             x = x.squeeze(1)
         return x

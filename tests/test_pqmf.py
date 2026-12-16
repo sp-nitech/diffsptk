@@ -15,6 +15,7 @@
 # ------------------------------------------------------------------------ #
 
 import pytest
+import torch
 
 import diffsptk
 import tests.utils as U
@@ -50,3 +51,12 @@ def test_various_shape(K=4, M=10, T=20):
 def test_learnable(K=4, M=10, T=20):
     pqmf = diffsptk.PQMF(K, M, learnable=True)
     U.check_learnable(pqmf, (T,))
+
+
+@pytest.mark.parametrize("M", [10, 11])
+def test_share_prototype_filter(M, K=4, T=20):
+    pqmf = diffsptk.PQMF(K, M, learnable=True)
+    ipqmf = diffsptk.IPQMF(K, M, learnable=True)
+    ipqmf.share_prototype_filter(pqmf)
+    assert ipqmf.prototype_filter is pqmf.prototype_filter
+    U.check_learnable(torch.nn.Sequential(pqmf, ipqmf), (T,))

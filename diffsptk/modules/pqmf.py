@@ -25,17 +25,16 @@ from ..utils.private import next_power_of_two, to
 from .base import BaseNonFunctionalModule
 
 
-def make_filter_banks(
+def make_prototype_filter(
     n_band: int,
     filter_order: int,
-    mode: str = "analysis",
     alpha: float = 100,
     n_iter: int = 100,
     step_size: float = 1e-2,
     decay: float = 0.5,
     eps: float = 1e-6,
 ) -> tuple[np.ndarray, bool]:
-    """Make filter-bank coefficients.
+    """Make the prototype filter of a cosine-modulated filter bank.
 
     Parameters
     ----------
@@ -44,9 +43,6 @@ def make_filter_banks(
 
     filter_order : int >= 2
         The order of the filters, :math:`M`.
-
-    mode : ['analysis' or 'synthesis']
-        Analysis or synthesis.
 
     alpha : float > 0
         The stopband attenuation in dB.
@@ -65,8 +61,8 @@ def make_filter_banks(
 
     Returns
     -------
-    filters : ndarray [shape=(K, M + 1)]
-        The filter-bank coefficients.
+    prototype_filter : ndarray [shape=(M + 1,)]
+        The prototype filter coefficients.
 
     is_converged : bool
         Whether the optimization is converged.
@@ -129,6 +125,31 @@ def make_filter_banks(
             step_size *= decay
             omega -= np.sign(error) * step_size
 
+    return prototype_filter, is_converged
+
+
+def make_cosine_modulation(
+    n_band: int, filter_order: int, mode: str = "analysis"
+) -> np.ndarray:
+    """Make the cosine modulation of a cosine-modulated filter bank.
+
+    Parameters
+    ----------
+    n_band : int >= 1
+        The number of subbands, :math:`K`.
+
+    filter_order : int >= 2
+        The order of the filters, :math:`M`.
+
+    mode : ['analysis' or 'synthesis']
+        Analysis or synthesis.
+
+    Returns
+    -------
+    modulation : ndarray [shape=(K, M + 1)]
+        The cosine modulation.
+
+    """
     if mode == "analysis":
         sign = 1
     elif mode == "synthesis":
@@ -136,18 +157,110 @@ def make_filter_banks(
     else:
         raise ValueError("analysis or synthesis is expected.")
 
-    filters = []
+    x = np.arange(filter_order + 1) - 0.5 * filter_order
+    modulation = []
     for k in range(n_band):
         a = ((2 * k + 1) * np.pi / (2 * n_band)) * x
         b = (-1) ** k * (np.pi / 4) * sign
-        c = 2 * prototype_filter
-        filters.append(c * np.cos(a + b))
-    filters = np.asarray(filters)
+        modulation.append(np.cos(a + b))
+    modulation = np.asarray(modulation)
 
-    return filters, is_converged
+    return modulation
 
 
-class PseudoQuadratureMirrorFilterBankAnalysis(BaseNonFunctionalModule):
+class BasePseudoQuadratureMirrorFilterBank(BaseNonFunctionalModule):
+    """Base class for PQMF and IPQMF."""
+
+    def __init__(
+        self,
+        n_band: int,
+        filter_order: int,
+        mode: str,
+        alpha: float,
+        learnable: bool,
+        device: torch.device | None,
+        dtype: torch.dtype | None,
+        **kwargs,
+    ) -> None:
+        super().__init__()
+
+        self.n_band = n_band
+        self.filter_order = filter_order
+
+        # Make prototype filter. Only the first half is kept since the prototype filter
+        # is symmetric. This keeps the filters linear phase even after learning.
+        prototype_filter, is_converged = make_prototype_filter(
+            n_band, filter_order, alpha=alpha, **kwargs
+        )
+        if not is_converged:
+            warnings.warn("Failed to find PQMF coefficients.")
+        prototype_filter = prototype_filter[: filter_order // 2 + 1].copy()
+        prototype_filter = to(prototype_filter, device=device, dtype=dtype)
+        if learnable:
+            self.prototype_filter = nn.Parameter(prototype_filter)
+        else:
+            self.register_buffer("prototype_filter", prototype_filter, persistent=False)
+
+        # Make (fixed) cosine modulation.
+        modulation = make_cosine_modulation(n_band, filter_order, mode=mode)
+        modulation = np.expand_dims(modulation, 1 if mode == "analysis" else 0)
+        modulation = to(modulation, device=device, dtype=dtype)
+        self.register_buffer("modulation", modulation, persistent=False)
+
+    def share_prototype_filter(
+        self, other: "BasePseudoQuadratureMirrorFilterBank"
+    ) -> None:
+        """Share the learnable prototype filter with another filter bank.
+
+        This method must be called before creating an optimizer.
+
+        Parameters
+        ----------
+        other : PQMF or IPQMF
+            The filter bank whose prototype filter is used in this module.
+
+        Examples
+        --------
+        >>> import diffsptk
+        >>> pqmf = diffsptk.PQMF(2, 10, learnable=True)
+        >>> ipqmf = diffsptk.IPQMF(2, 10, learnable=True)
+        >>> ipqmf.share_prototype_filter(pqmf)
+        >>> ipqmf.prototype_filter is pqmf.prototype_filter
+        True
+
+        """
+        if not isinstance(other, BasePseudoQuadratureMirrorFilterBank):
+            raise TypeError("other must be PQMF or IPQMF.")
+        if not (
+            isinstance(self.prototype_filter, nn.Parameter)
+            and isinstance(other.prototype_filter, nn.Parameter)
+        ):
+            raise ValueError("Both filter banks must be learnable.")
+        if self.n_band != other.n_band or self.filter_order != other.filter_order:
+            raise ValueError("n_band and filter_order must be the same.")
+        if (
+            self.prototype_filter.device != other.prototype_filter.device
+            or self.prototype_filter.dtype != other.prototype_filter.dtype
+        ):
+            raise ValueError("device and dtype must be the same.")
+        self.prototype_filter = other.prototype_filter
+
+    def _get_filters(self) -> torch.Tensor:
+        """Make filter-bank coefficients from the prototype filter.
+
+        Returns
+        -------
+        out : Tensor [shape=(K, 1, M + 1) or (1, K, M + 1)]
+            The flipped filter-bank coefficients for convolution.
+
+        """
+        h = self.prototype_filter
+        h = torch.cat([h, h[: self.filter_order + 1 - h.size(0)].flip(0)])
+        filters = 2 * h * self.modulation
+        return filters.flip(-1)
+
+
+class PseudoQuadratureMirrorFilterBankAnalysis(BasePseudoQuadratureMirrorFilterBank):
     """See `this page <https://sp-nitech.github.io/sptk/latest/main/pqmf.html>`_
     for details.
 
@@ -163,7 +276,9 @@ class PseudoQuadratureMirrorFilterBankAnalysis(BaseNonFunctionalModule):
         The stopband attenuation in dB.
 
     learnable : bool
-        Whether to make the filter-bank coefficients learnable.
+        Whether to make the prototype filter learnable. The cosine modulation is kept
+        fixed and the prototype filter is kept symmetric. The prototype filter can be
+        shared with IPQMF by ``share_prototype_filter``.
 
     device : torch.device or None
         The device of this module.
@@ -195,21 +310,16 @@ class PseudoQuadratureMirrorFilterBankAnalysis(BaseNonFunctionalModule):
         dtype: torch.dtype | None = None,
         **kwargs,
     ) -> None:
-        super().__init__()
-
-        # Make filterbanks.
-        filters, is_converged = make_filter_banks(
-            n_band, filter_order, mode="analysis", alpha=alpha, **kwargs
+        super().__init__(
+            n_band,
+            filter_order,
+            mode="analysis",
+            alpha=alpha,
+            learnable=learnable,
+            device=device,
+            dtype=dtype,
+            **kwargs,
         )
-        if not is_converged:
-            warnings.warn("Failed to find PQMF coefficients.")
-        filters = np.expand_dims(filters, 1)
-        filters = np.flip(filters, 2).copy()
-        filters = to(filters, device=device, dtype=dtype)
-        if learnable:
-            self.filters = nn.Parameter(filters)
-        else:
-            self.register_buffer("filters", filters, persistent=False)
 
         # Make padding module.
         if filter_order % 2 == 0:
@@ -254,5 +364,5 @@ class PseudoQuadratureMirrorFilterBankAnalysis(BaseNonFunctionalModule):
         if x.dim() != 3:
             raise ValueError("Input must be 1D tensor.")
 
-        y = F.conv1d(self.pad(x), self.filters)
+        y = F.conv1d(self.pad(x), self._get_filters())
         return y
