@@ -177,35 +177,43 @@ class BasePseudoQuadratureMirrorFilterBank(BaseNonFunctionalModule):
         filter_order: int,
         mode: str,
         alpha: float,
-        learnable: bool,
+        learnable: bool | str,
         device: torch.device | None,
         dtype: torch.dtype | None,
         **kwargs,
     ) -> None:
         super().__init__()
 
+        if not (isinstance(learnable, bool) or learnable == "prototype_filter"):
+            raise ValueError("learnable must be boolean or 'prototype_filter'.")
+
         self.n_band = n_band
         self.filter_order = filter_order
 
-        # Make prototype filter. Only the first half is kept since the prototype filter
-        # is symmetric. This keeps the filters linear phase even after learning.
+        # Make prototype filter and (fixed) cosine modulation.
         prototype_filter, is_converged = make_prototype_filter(
             n_band, filter_order, alpha=alpha, **kwargs
         )
         if not is_converged:
             warnings.warn("Failed to find PQMF coefficients.")
-        prototype_filter = prototype_filter[: filter_order // 2 + 1].copy()
-        prototype_filter = to(prototype_filter, device=device, dtype=dtype)
-        if learnable:
-            self.prototype_filter = nn.Parameter(prototype_filter)
-        else:
-            self.register_buffer("prototype_filter", prototype_filter, persistent=False)
-
-        # Make (fixed) cosine modulation.
         modulation = make_cosine_modulation(n_band, filter_order, mode=mode)
         modulation = np.expand_dims(modulation, 1 if mode == "analysis" else 0)
-        modulation = to(modulation, device=device, dtype=dtype)
-        self.register_buffer("modulation", modulation, persistent=False)
+
+        if learnable == "prototype_filter":
+            # Only the first half is kept since the prototype filter is symmetric.
+            # This keeps the filters linear phase even after learning.
+            prototype_filter = prototype_filter[: filter_order // 2 + 1].copy()
+            prototype_filter = to(prototype_filter, device=device, dtype=dtype)
+            self.prototype_filter = nn.Parameter(prototype_filter)
+            modulation = to(modulation, device=device, dtype=dtype)
+            self.register_buffer("modulation", modulation, persistent=False)
+        else:
+            filters = np.flip(2 * prototype_filter * modulation, -1).copy()
+            filters = to(filters, device=device, dtype=dtype)
+            if learnable:
+                self.filters = nn.Parameter(filters)
+            else:
+                self.register_buffer("filters", filters, persistent=False)
 
     def share_prototype_filter(
         self, other: "BasePseudoQuadratureMirrorFilterBank"
@@ -222,8 +230,8 @@ class BasePseudoQuadratureMirrorFilterBank(BaseNonFunctionalModule):
         Examples
         --------
         >>> import diffsptk
-        >>> pqmf = diffsptk.PQMF(2, 10, learnable=True)
-        >>> ipqmf = diffsptk.IPQMF(2, 10, learnable=True)
+        >>> pqmf = diffsptk.PQMF(2, 10, learnable="prototype_filter")
+        >>> ipqmf = diffsptk.IPQMF(2, 10, learnable="prototype_filter")
         >>> ipqmf.share_prototype_filter(pqmf)
         >>> ipqmf.prototype_filter is pqmf.prototype_filter
         True
@@ -232,10 +240,9 @@ class BasePseudoQuadratureMirrorFilterBank(BaseNonFunctionalModule):
         if not isinstance(other, BasePseudoQuadratureMirrorFilterBank):
             raise TypeError("other must be PQMF or IPQMF.")
         if not (
-            isinstance(self.prototype_filter, nn.Parameter)
-            and isinstance(other.prototype_filter, nn.Parameter)
+            hasattr(self, "prototype_filter") and hasattr(other, "prototype_filter")
         ):
-            raise ValueError("Both filter banks must be learnable.")
+            raise ValueError("Both prototype filters must be learnable.")
         if self.n_band != other.n_band or self.filter_order != other.filter_order:
             raise ValueError("n_band and filter_order must be the same.")
         if (
@@ -246,7 +253,7 @@ class BasePseudoQuadratureMirrorFilterBank(BaseNonFunctionalModule):
         self.prototype_filter = other.prototype_filter
 
     def _get_filters(self) -> torch.Tensor:
-        """Make filter-bank coefficients from the prototype filter.
+        """Get filter-bank coefficients.
 
         Returns
         -------
@@ -254,6 +261,9 @@ class BasePseudoQuadratureMirrorFilterBank(BaseNonFunctionalModule):
             The flipped filter-bank coefficients for convolution.
 
         """
+        if not hasattr(self, "prototype_filter"):
+            return self.filters
+
         h = self.prototype_filter
         h = torch.cat([h, h[: self.filter_order + 1 - h.size(0)].flip(0)])
         filters = 2 * h * self.modulation
@@ -275,10 +285,12 @@ class PseudoQuadratureMirrorFilterBankAnalysis(BasePseudoQuadratureMirrorFilterB
     alpha : float > 0
         The stopband attenuation in dB.
 
-    learnable : bool
-        Whether to make the prototype filter learnable. The cosine modulation is kept
-        fixed and the prototype filter is kept symmetric. The prototype filter can be
-        shared with IPQMF by ``share_prototype_filter``.
+    learnable : bool or str
+        Indicates whether the parameters are learnable. If True, all filter-bank
+        coefficients are learnable. If "prototype_filter", only the prototype filter is
+        learnable while the cosine modulation is kept fixed. In this case, the prototype
+        filter is kept symmetric and can be shared with IPQMF by
+        ``share_prototype_filter``.
 
     device : torch.device or None
         The device of this module.
@@ -305,7 +317,7 @@ class PseudoQuadratureMirrorFilterBankAnalysis(BasePseudoQuadratureMirrorFilterB
         n_band: int,
         filter_order: int,
         alpha: float = 100,
-        learnable: bool = False,
+        learnable: bool | str = False,
         device: torch.device | None = None,
         dtype: torch.dtype | None = None,
         **kwargs,

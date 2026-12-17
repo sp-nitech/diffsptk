@@ -48,15 +48,16 @@ def test_various_shape(K=4, M=10, T=20):
     U.check_various_shape(pqmf, [(T,), (1, T), (1, 1, T)])
 
 
-def test_learnable(K=4, M=10, T=20):
-    pqmf = diffsptk.PQMF(K, M, learnable=True)
+@pytest.mark.parametrize("learnable", [True, "prototype_filter"])
+def test_learnable(learnable, K=4, M=10, T=20):
+    pqmf = diffsptk.PQMF(K, M, learnable=learnable)
     U.check_learnable(pqmf, (T,))
 
 
 @pytest.mark.parametrize("M", [10, 11])
 def test_share_prototype_filter(M, K=4, T=20):
-    pqmf = diffsptk.PQMF(K, M, learnable=True)
-    ipqmf = diffsptk.IPQMF(K, M, learnable=True)
+    pqmf = diffsptk.PQMF(K, M, learnable="prototype_filter")
+    ipqmf = diffsptk.IPQMF(K, M, learnable="prototype_filter")
     ipqmf.share_prototype_filter(pqmf)
     assert ipqmf.prototype_filter is pqmf.prototype_filter
     U.check_learnable(torch.nn.Sequential(pqmf, ipqmf), (T,))

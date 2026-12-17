@@ -41,6 +41,7 @@ def test_compatibility(device, dtype, M, a, tau=0.01, eps=0.01, K=4, T=20):
     U.check_differentiability(device, dtype, ipqmf, [K, T], opt={"keepdim": False})
 
 
-def test_learnable(K=4, M=10, T=20):
-    ipqmf = diffsptk.IPQMF(K, M, learnable=True)
+@pytest.mark.parametrize("learnable", [True, "prototype_filter"])
+def test_learnable(learnable, K=4, M=10, T=20):
+    ipqmf = diffsptk.IPQMF(K, M, learnable=learnable)
     U.check_learnable(ipqmf, (K, T))

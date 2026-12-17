@@ -36,10 +36,12 @@ class PseudoQuadratureMirrorFilterBankSynthesis(BasePseudoQuadratureMirrorFilter
     alpha : float > 0
         The stopband attenuation in dB.
 
-    learnable : bool
-        Whether to make the prototype filter learnable. The cosine modulation is kept
-        fixed and the prototype filter is kept symmetric. The prototype filter can be
-        shared with PQMF by ``share_prototype_filter``.
+    learnable : bool or str
+        Indicates whether the parameters are learnable. If True, all filter-bank
+        coefficients are learnable. If "prototype_filter", only the prototype filter is
+        learnable while the cosine modulation is kept fixed. In this case, the prototype
+        filter is kept symmetric and can be shared with PQMF by
+        ``share_prototype_filter``.
 
     device : torch.device or None
         The device of this module.
@@ -66,7 +68,7 @@ class PseudoQuadratureMirrorFilterBankSynthesis(BasePseudoQuadratureMirrorFilter
         n_band: int,
         filter_order: int,
         alpha: float = 100,
-        learnable: bool = False,
+        learnable: bool | str = False,
         device: torch.device | None = None,
         dtype: torch.dtype | None = None,
         **kwargs,
