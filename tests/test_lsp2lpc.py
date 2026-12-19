@@ -15,6 +15,7 @@
 # ------------------------------------------------------------------------ #
 
 import pytest
+import torch
 
 import diffsptk
 import tests.utils as U
@@ -55,3 +56,14 @@ def test_compatibility(device, dtype, module, M, in_format, sr=8000, L=32, B=2):
     )
 
     U.check_differentiability(device, dtype, lsp2lpc, [B, M + 1])
+
+
+@pytest.mark.parametrize("M", [80, 81])
+def test_high_order(device, dtype, M):
+    # The LSP of A(z) = 1 is w(m) = pi * m / (M + 1).
+    w = torch.linspace(0, torch.pi * M / (M + 1), M + 1, device=device, dtype=dtype)
+    w[0] = 1
+    a = diffsptk.functional.lsp2lpc(w)
+    e = torch.zeros_like(a)
+    e[0] = 1
+    assert U.allclose(a.cpu(), e.cpu(), dtype=dtype, factor=10)
