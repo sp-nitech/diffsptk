@@ -22,10 +22,20 @@ import tests.utils as U
 
 @pytest.mark.parametrize("M", [10, 11])
 @pytest.mark.parametrize("a", [10, 50, 100])
-def test_compatibility(device, dtype, M, a, tau=0.01, eps=0.01, K=4, T=20):
+@pytest.mark.parametrize("decimated", [False, True])
+def test_compatibility(device, dtype, M, a, decimated, tau=0.01, eps=0.01, K=4, T=20):
     ipqmf = diffsptk.IPQMF(
-        K, M, alpha=a, step_size=tau, eps=eps, device=device, dtype=dtype
+        K,
+        M,
+        alpha=a,
+        decimated=decimated,
+        step_size=tau,
+        eps=eps,
+        device=device,
+        dtype=dtype,
     )
+
+    opt = f"interpolate -l {K} -p {K} | sopr -m {K} |" if decimated else ""
 
     U.check_compatibility(
         device,
@@ -33,7 +43,7 @@ def test_compatibility(device, dtype, M, a, tau=0.01, eps=0.01, K=4, T=20):
         ipqmf,
         [],
         f"nrand -l {K * T}",
-        f"transpose -r {K} -c {T} | ipqmf -k {K} -m {M} -a {a} -s {tau} -d {eps}",
+        f"transpose -r {K} -c {T} | {opt} ipqmf -k {K} -m {M} -a {a} -s {tau} -d {eps}",
         [],
         dx=T,
     )

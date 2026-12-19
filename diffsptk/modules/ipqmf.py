@@ -41,6 +41,11 @@ class PseudoQuadratureMirrorFilterBankSynthesis(BaseNonFunctionalModule):
     alpha : float > 0
         The stopband attenuation in dB.
 
+    decimated : bool
+        If True, the input subband waveforms are assumed to be decimated by :math:`K`.
+        This is faster than interpolating the input beforehand. Note that the output
+        is multiplied by :math:`K` to compensate for the gain lost by the interpolation.
+
     learnable : bool
         Whether to make the filter-bank coefficients learnable.
 
@@ -69,12 +74,16 @@ class PseudoQuadratureMirrorFilterBankSynthesis(BaseNonFunctionalModule):
         n_band: int,
         filter_order: int,
         alpha: float = 100,
+        decimated: bool = False,
         learnable: bool = False,
         device: torch.device | None = None,
         dtype: torch.dtype | None = None,
         **kwargs,
     ) -> None:
         super().__init__()
+
+        self.n_band = n_band
+        self.decimated = decimated
 
         # Make filterbanks.
         filters, is_converged = make_filter_banks(
@@ -102,13 +111,16 @@ class PseudoQuadratureMirrorFilterBankSynthesis(BaseNonFunctionalModule):
             nn.ReplicationPad1d((0, delay_right)),
         )
 
+        # The delay of the synthesis filters compensated in the output.
+        self.delay = delay_right
+
     def forward(self, y: torch.Tensor, keepdim: bool = True) -> torch.Tensor:
         """Reconstruct waveform from subband waveforms.
 
         Parameters
         ----------
-        y : Tensor [shape=(B, K, T) or (K, T)]
-            The subband waveforms.
+        y : Tensor [shape=(B, K, T) or (K, T) or (B, K, T/K) or (K, T/K)]
+            The subband waveforms. The latter two shapes are for ``decimated=True``.
 
         keepdim : bool
             If True, the output shape is (B, 1, T) instead of (B, T).
@@ -134,7 +146,17 @@ class PseudoQuadratureMirrorFilterBankSynthesis(BaseNonFunctionalModule):
         if y.dim() != 3:
             raise ValueError("Input must be 3D tensor.")
 
-        x = F.conv1d(self.pad(y), self.filters)
+        if self.decimated and 1 < self.n_band:
+            # This is equivalent to the convolution after inserting zeros into y, but
+            # skips the multiplications by the zeros. The filters are multiplied by K
+            # to compensate for the gain lost by the zero insertion.
+            T = y.size(-1) * self.n_band
+            filters = self.n_band * self.filters.flip(-1).transpose(0, 1)
+            x = F.conv_transpose1d(y, filters, stride=self.n_band)
+            # Crop the head and crop or pad the tail to align with the other case.
+            x = F.pad(x, (-self.delay, self.delay + T - x.size(-1)))
+        else:
+            x = F.conv1d(self.pad(y), self.filters)
         if not keepdim:
             x = x.squeeze(1)
         return x
