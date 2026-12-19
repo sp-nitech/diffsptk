@@ -14,8 +14,8 @@
 # limitations under the License.                                           #
 # ------------------------------------------------------------------------ #
 
+import numpy as np
 import torch
-import torch.nn.functional as F
 
 from ..typing import Callable
 from ..utils.private import (
@@ -23,11 +23,10 @@ from ..utils.private import (
     check_size,
     filter_values,
     pack_zeroth,
-    to_3d,
+    to,
     unpack_zeroth,
 )
 from .base import BaseFunctionalModule, Precomputed
-from .pol_root import RootsToPolynomial
 
 
 class LineSpectralPairsToLinearPredictiveCoefficients(BaseFunctionalModule):
@@ -151,19 +150,30 @@ class LineSpectralPairsToLinearPredictiveCoefficients(BaseFunctionalModule):
         else:
             raise ValueError(f"in_format {in_format} is not supported.")
 
-        params = {"device": device, "dtype": dtype}
-        if lpc_order % 2 == 0:
-            kernel_p = torch.tensor([-1.0, 1.0], **params)
-            kernel_q = torch.tensor([1.0, 1.0], **params)
+        # The LPC coefficients are computed from the values of A(z) = (P(z) + Q(z)) / 2
+        # at z = exp(j * theta), theta = 2 * pi * n / (M + 1), by the inverse DFT.
+        # On the unit circle, each second-order factor of P(z) and Q(z) becomes
+        # exp(-j * theta) * 2 * (cos(theta) - cos(w)) and the remaining factor is
+        # given in closed form. This avoids the accumulation of rounding errors in
+        # the multiplication of polynomials.
+        M = lpc_order
+        theta = np.arange((M + 1) // 2 + 1) * (2 * np.pi / (M + 1))
+        sign = 0.5 * (-1) ** np.arange(len(theta))
+        if M % 2 == 0:
+            weight_p = sign * 2 * np.sin(0.5 * theta)  # From 1 - z^{-1}.
+            weight_q = sign * 2 * np.cos(0.5 * theta)  # From 1 + z^{-1}.
         else:
-            kernel_p = torch.tensor([-1.0, 0.0, 1.0], **params)
-            kernel_q = torch.tensor([0.0, 1.0, 0.0], **params)
-        kernel_p = kernel_p.view(1, 1, -1)
-        kernel_q = kernel_q.view(1, 1, -1)
+            weight_p = sign * 2 * np.sin(theta)  # From 1 - z^{-2}.
+            weight_q = sign
 
+        params = {"device": device, "dtype": dtype}
         return Precomputed(
             values={"log_gain": log_gain, "formatter": formatter},
-            tensors={"kernel_p": kernel_p, "kernel_q": kernel_q},
+            tensors={
+                "cos_theta": to(np.cos(theta), **params),
+                "weight_p": to(weight_p, **params),
+                "weight_q": to(weight_q, **params),
+            },
         )
 
     @staticmethod
@@ -172,8 +182,9 @@ class LineSpectralPairsToLinearPredictiveCoefficients(BaseFunctionalModule):
         *,
         log_gain: bool,
         formatter: Callable,
-        kernel_p: torch.Tensor,
-        kernel_q: torch.Tensor,
+        cos_theta: torch.Tensor,
+        weight_p: torch.Tensor,
+        weight_q: torch.Tensor,
     ) -> torch.Tensor:
         M = w.size(-1) - 1
         K, w = unpack_zeroth(w)
@@ -184,19 +195,10 @@ class LineSpectralPairsToLinearPredictiveCoefficients(BaseFunctionalModule):
             return K
 
         w = formatter(w)
-        z = torch.exp(1j * to_3d(w))
-        p = z[..., 1::2]
-        q = z[..., 0::2]
-        if M == 1:
-            q = RootsToPolynomial._func(torch.cat([q, q.conj()], dim=-1))
-            a = 0.5 * q[..., 1:-1]
-        else:
-            p = RootsToPolynomial._func(torch.cat([p, p.conj()], dim=-1))
-            q = RootsToPolynomial._func(torch.cat([q, q.conj()], dim=-1))
-            p = F.conv1d(p, kernel_p, padding=1 if M % 2 == 1 else 0)
-            q = F.conv1d(q, kernel_q)
-            a = 0.5 * (p + q)
-
-        a = a.view_as(w)
+        x = torch.cos(w).unsqueeze(-1)
+        p = torch.prod(2 * (cos_theta - x[..., 1::2, :]), dim=-2)
+        q = torch.prod(2 * (cos_theta - x[..., 0::2, :]), dim=-2)
+        A = torch.complex(weight_q * q, weight_p * p)
+        a = torch.fft.irfft(A, n=M + 1)[..., 1:]
         a = pack_zeroth(K, a)
         return a
