@@ -162,6 +162,10 @@ class PseudoQuadratureMirrorFilterBankAnalysis(BaseNonFunctionalModule):
     alpha : float > 0
         The stopband attenuation in dB.
 
+    decimated : bool
+        If True, the subband waveforms are decimated by :math:`K`. This is faster than
+        decimating the output afterwards.
+
     learnable : bool
         Whether to make the filter-bank coefficients learnable.
 
@@ -190,12 +194,16 @@ class PseudoQuadratureMirrorFilterBankAnalysis(BaseNonFunctionalModule):
         n_band: int,
         filter_order: int,
         alpha: float = 100,
+        decimated: bool = False,
         learnable: bool = False,
         device: torch.device | None = None,
         dtype: torch.dtype | None = None,
         **kwargs,
     ) -> None:
         super().__init__()
+
+        self.n_band = n_band
+        self.decimated = decimated
 
         # Make filterbanks.
         filters, is_converged = make_filter_banks(
@@ -233,8 +241,8 @@ class PseudoQuadratureMirrorFilterBankAnalysis(BaseNonFunctionalModule):
 
         Returns
         -------
-        out : Tensor [shape=(B, K, T)]
-            The subband waveforms.
+        out : Tensor [shape=(B, K, T) or (B, K, T/K)]
+            The subband waveforms. The latter shape is for ``decimated=True``.
 
         Examples
         --------
@@ -254,5 +262,6 @@ class PseudoQuadratureMirrorFilterBankAnalysis(BaseNonFunctionalModule):
         if x.dim() != 3:
             raise ValueError("Input must be 1D tensor.")
 
-        y = F.conv1d(self.pad(x), self.filters)
+        stride = self.n_band if self.decimated else 1
+        y = F.conv1d(self.pad(x), self.filters, stride=stride)
         return y
