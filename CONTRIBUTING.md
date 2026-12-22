@@ -1,4 +1,4 @@
-# Contributing guide
+# Contributing Guide
 
 Thank you for your interest in contributing to diffsptk.
 
